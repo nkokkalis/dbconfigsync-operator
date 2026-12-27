@@ -39,7 +39,7 @@ spec:
             - "-serviceName"
             - "app-client-dev"
           envFrom:
-            - configMapRef:
+            - secretRef:
                 name: app-shared-env
                 optional: true
           resources:
@@ -81,7 +81,7 @@ spec:
             - "-serviceName"
             - "app-client-prod"
           envFrom:
-            - configMapRef:
+            - secretRef:
                 name: app-shared-env
                 optional: true
           resources:

@@ -111,6 +111,11 @@ Write-Host "Waiting for Operator Deployment..."
 kubectl rollout status deployment/dbconfigsync-operator -n operator-system --timeout=120s
 
 Write-Step "12. Applying DbConfigSync Custom Resource"
+# Throwaway credentials that match deploy/test-databases.yaml (Kind only)
+kubectl create secret generic db-credentials -n operator-system `
+    --from-literal=postgres-uri='postgres://postgres:postgres@postgres-service.databases.svc.cluster.local:5432/app_db?sslmode=disable' `
+    --from-literal=redis-uri='redis://redis-service.databases.svc.cluster.local:6379/0' `
+    --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f deploy/sample-cr.yaml
 
 Write-Success "All resources successfully applied to Kind cluster!"
@@ -119,13 +124,16 @@ Write-Step "13. Verifying configuration synchronization and transformations"
 Write-Host "Waiting 15 seconds for reconciliation and propagation..."
 Start-Sleep -Seconds 15
 
-# Fetch the generated ConfigMap
-$cmJson = kubectl get configmap app-shared-env -n operator-system -o json
+# Fetch the generated Secret
+$cmJson = kubectl get secret app-shared-env -n operator-system -o json
 if (-not $cmJson) {
-    Write-Error "Target ConfigMap 'app-shared-env' not found in namespace 'operator-system'."
+    Write-Error "Target Secret 'app-shared-env' not found in namespace 'operator-system'."
 }
 $cm = $cmJson | ConvertFrom-Json
-$data = $cm.data
+$data = @{}
+foreach ($p in $cm.data.PSObject.Properties) {
+    $data[$p.Name] = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p.Value))
+}
 
 Write-Host "`n--- Verification Assertions ---"
 Write-Host "DB_USER          = $($data.DB_USER) (Expected: db_prod_user)"
@@ -146,12 +154,12 @@ if ($data.SYS_INSTALL_ID -ne "inst-98765-xyz" -or
 
 # Verify Reflector mirror ConfigMaps in app-dev and app-prod namespaces
 Write-Host "`nVerifying namespace reflection..."
-$cmDevJson = kubectl get configmap app-shared-env -n app-dev -o json
-$cmProdJson = kubectl get configmap app-shared-env -n app-prod -o json
+$cmDevJson = kubectl get secret app-shared-env -n app-dev -o json
+$cmProdJson = kubectl get secret app-shared-env -n app-prod -o json
 if (-not $cmDevJson -or -not $cmProdJson) {
-    Write-Error "Verification failed: Mirror ConfigMap 'app-shared-env' was not replicated to app-dev or app-prod namespace by Emberstack Reflector!"
+    Write-Error "Verification failed: Mirror Secret 'app-shared-env' was not replicated to app-dev or app-prod namespace by Emberstack Reflector!"
 }
-Write-Host "Mirror ConfigMaps successfully replicated!"
+Write-Host "Mirror Secrets successfully replicated!"
 
 Write-Success "All configurations successfully synchronized and verified!"
 

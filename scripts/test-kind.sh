@@ -126,6 +126,11 @@ echo "Waiting for Operator Deployment..."
 kubectl rollout status deployment/dbconfigsync-operator -n operator-system --timeout=120s
 
 print_step "10. Applying DbConfigSync Custom Resource"
+# Throwaway credentials that match deploy/test-databases.yaml (Kind only)
+kubectl create secret generic db-credentials -n operator-system \
+    --from-literal=postgres-uri='postgres://postgres:postgres@postgres-service.databases.svc.cluster.local:5432/app_db?sslmode=disable' \
+    --from-literal=redis-uri='redis://redis-service.databases.svc.cluster.local:6379/0' \
+    --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f deploy/sample-cr.yaml
 
 print_success "Deployment completed successfully!"
@@ -134,15 +139,15 @@ print_step "11. Verifying configuration synchronization and transformations"
 echo "Waiting 15 seconds for reconciliation and propagation..."
 sleep 15
 
-# Fetch the generated ConfigMap
-cm_json=$(kubectl get configmap app-shared-env -n operator-system -o json)
+# Fetch the generated Secret
+cm_json=$(kubectl get secret app-shared-env -n operator-system -o json)
 if [ -z "$cm_json" ]; then
-    echo "ERROR: Target ConfigMap 'app-shared-env' not found in namespace 'operator-system'."
+    echo "ERROR: Target Secret 'app-shared-env' not found in namespace 'operator-system'."
     exit 1
 fi
 
 get_val() {
-    echo "$1" | python3 -c "import sys, json; print(json.load(sys.stdin).get('data', {}).get('$2', ''))"
+    echo "$1" | python3 -c "import sys, json, base64; print(base64.b64decode(json.load(sys.stdin).get('data', {}).get('$2', '')).decode())"
 }
 
 db_user=$(get_val "$cm_json" "DB_USER")
@@ -170,13 +175,13 @@ if [ "$sys_install_id" != "inst-98765-xyz" ] || \
 fi
 
 echo -e "\nVerifying namespace reflection..."
-dev_cm=$(kubectl get configmap app-shared-env -n app-dev -o json)
-prod_cm=$(kubectl get configmap app-shared-env -n app-prod -o json)
+dev_cm=$(kubectl get secret app-shared-env -n app-dev -o json)
+prod_cm=$(kubectl get secret app-shared-env -n app-prod -o json)
 if [ -z "$dev_cm" ] || [ -z "$prod_cm" ]; then
-    echo "ERROR: Verification failed: Mirror ConfigMap was not replicated by Emberstack Reflector!"
+    echo "ERROR: Verification failed: Mirror Secret was not replicated by Emberstack Reflector!"
     exit 1
 fi
-echo "Mirror ConfigMaps successfully replicated!"
+echo "Mirror Secrets successfully replicated!"
 
 print_success "All configurations successfully synchronized and verified!"
 
