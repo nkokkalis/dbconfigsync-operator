@@ -73,7 +73,7 @@ The chart is published as an OCI artifact on GitHub Container Registry, so there
 
 ```bash
 helm install dbconfigsync-operator oci://ghcr.io/nkokkalis/helm/dbconfigsync-operator \
-  --version 1.3.0 \
+  --version 1.3.1 \
   --namespace operator-system \
   --create-namespace
 ```
@@ -82,7 +82,7 @@ The operator watches one namespace, `operator-system` by default. To watch anoth
 
 ```bash
 helm install dbconfigsync-operator oci://ghcr.io/nkokkalis/helm/dbconfigsync-operator \
-  --version 1.3.0 \
+  --version 1.3.1 \
   --namespace my-namespace \
   --create-namespace \
   --set operator.watchNamespace=my-namespace
