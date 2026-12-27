@@ -92,7 +92,7 @@ helm install dbconfigsync-operator oci://ghcr.io/nkokkalis/helm/dbconfigsync-ope
 
 ## Database Credentials
 
-A connection URI contains a password, so keep it in a Secret and not in the custom resource. Create the Secret in the watched namespace. Replace the placeholders, and URL-encode any special characters in passwords:
+A connection URI contains a password, so keep it in a Secret and not in the custom resource. Create the Secret in the watched namespace. Replace the placeholders, and URL-encode any special characters in passwords. If your Redis server supports TLS, use `rediss://` instead of `redis://`:
 
 ```bash
 kubectl create secret generic db-credentials \

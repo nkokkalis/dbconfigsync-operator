@@ -20,7 +20,7 @@ import (
 
 // Parse errors from the drivers quote the connection URI, password included, and
 // callers write errors to logs and to the CR status. Never wrap such an error.
-var errInvalidURI = errors.New("invalid connection URI (details hidden because it may contain a password; check URL encoding)")
+var errInvalidURI = errors.New("invalid or unresolvable connection URI (details hidden because it may contain a password; check the host name and URL encoding)")
 
 // redactURIError replaces URL parse errors with errInvalidURI.
 func redactURIError(err error) error {
