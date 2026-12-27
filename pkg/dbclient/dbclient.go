@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -15,6 +17,19 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
+
+// Parse errors from the drivers quote the connection URI, password included, and
+// callers write errors to logs and to the CR status. Never wrap such an error.
+var errInvalidURI = errors.New("invalid connection URI (details hidden because it may contain a password; check URL encoding)")
+
+// redactURIError replaces URL parse errors with errInvalidURI.
+func redactURIError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return errInvalidURI
+	}
+	return err
+}
 
 // FetchConfig queries the specified database and returns key-value configuration pairs.
 func FetchConfig(ctx context.Context, dbType, connectionUri, query string) (map[string]string, error) {
@@ -39,7 +54,7 @@ func FetchConfig(ctx context.Context, dbType, connectionUri, query string) (map[
 func fetchSQL(ctx context.Context, driverName, connectionUri, query string) (map[string]string, error) {
 	db, err := sql.Open(driverName, connectionUri)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open database: %w", err)
+		return nil, fmt.Errorf("failed to open database: %w", redactURIError(err))
 	}
 	defer func() { _ = db.Close() }()
 
@@ -47,7 +62,7 @@ func fetchSQL(ctx context.Context, driverName, connectionUri, query string) (map
 
 	// Check connection
 	if err := db.PingContext(ctx); err != nil {
-		return nil, fmt.Errorf("failed to ping database: %w", err)
+		return nil, fmt.Errorf("failed to ping database: %w", redactURIError(err))
 	}
 
 	rows, err := db.QueryContext(ctx, query)
@@ -134,7 +149,7 @@ func fetchSQL(ctx context.Context, driverName, connectionUri, query string) (map
 func fetchRedis(ctx context.Context, connectionUri, query string) (map[string]string, error) {
 	opt, err := redis.ParseURL(connectionUri)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse redis connection URI: %w", err)
+		return nil, fmt.Errorf("failed to parse redis connection URI: %w", errInvalidURI)
 	}
 
 	rdb := redis.NewClient(opt)
@@ -203,7 +218,12 @@ func fetchMongo(ctx context.Context, connectionUri, query string) (map[string]st
 		return nil, fmt.Errorf("mongodb query must specify 'db' and 'collection'")
 	}
 
-	client, err := mongo.Connect(ctx, options.Client().ApplyURI(connectionUri))
+	clientOpts := options.Client().ApplyURI(connectionUri)
+	if clientOpts.Validate() != nil {
+		return nil, fmt.Errorf("failed to connect to mongodb: %w", errInvalidURI)
+	}
+
+	client, err := mongo.Connect(ctx, clientOpts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to mongodb: %w", err)
 	}
